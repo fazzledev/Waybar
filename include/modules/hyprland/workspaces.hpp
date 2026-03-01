@@ -53,6 +53,8 @@ class Workspaces : public AModule, public EventHandler {
   auto taskbarOrientation() const -> Gtk::Orientation { return m_taskbarOrientation; }
   auto onClickWindow() const -> std::string { return m_onClickWindow; }
   auto getIgnoredWindows() const -> std::vector<std::regex> { return m_ignoreWindows; }
+  auto getTaskbarTitleMap() const
+      -> const std::vector<std::pair<std::regex, std::string>>& { return m_taskbarTitleMap; }
 
   std::string getRewrite(std::string window_class, std::string window_title);
   std::string& getWindowSeparator() { return m_formatWindowSeparator; }
@@ -188,6 +190,7 @@ class Workspaces : public AModule, public EventHandler {
 
   std::vector<std::regex> m_ignoreWorkspaces;
   std::vector<std::regex> m_ignoreWindows;
+  std::vector<std::pair<std::regex, std::string>> m_taskbarTitleMap;
 
   std::mutex m_mutex;
   const Bar& m_bar;

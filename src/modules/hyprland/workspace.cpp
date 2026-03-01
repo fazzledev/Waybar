@@ -291,7 +291,22 @@ void Workspace::updateTaskbar(const std::string &workspace_icon) {
     }
 
     if (m_workspaceManager.taskbarWithIcon()) {
-      auto app_info_ = IconLoader::get_app_info_from_app_id_list(window_repr.window_class);
+      // Check title-map for a matching regex -> desktop-id override
+      Glib::RefPtr<Gio::DesktopAppInfo> app_info_;
+      for (auto const &[titleRegex, desktopId] : m_workspaceManager.getTaskbarTitleMap()) {
+        try {
+          if (std::regex_search(window_repr.window_title, titleRegex)) {
+            app_info_ = IconLoader::get_app_info_from_app_id_list(desktopId);
+            if (app_info_) break;
+          }
+        } catch (const std::regex_error &e) {
+          spdlog::error("title-map regex error: {}", e.what());
+        }
+      }
+      // Fall back to class-based lookup
+      if (!app_info_) {
+        app_info_ = IconLoader::get_app_info_from_app_id_list(window_repr.window_class);
+      }
       int icon_size = m_workspaceManager.taskbarIconSize();
       auto window_icon = Gtk::make_managed<Gtk::Image>();
       m_workspaceManager.iconLoader().image_load_icon(*window_icon, app_info_, icon_size);

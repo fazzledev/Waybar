@@ -609,6 +609,24 @@ void Workspaces::onActiveWindowChanged(WindowAddress const &activeWindowAddress)
   for (auto &window : m_windowsToCreate) {
     window.setActive(window.getAddress() == activeWindowAddress);
   }
+
+  // Re-fetch active window data to update title-based icons
+  if (!m_taskbarTitleMap.empty() && !activeWindowAddress.empty()) {
+    Json::Value clientsData = m_ipc.getSocket1JsonReply("clients");
+    std::string jsonAddr = fmt::format("0x{}", activeWindowAddress);
+    auto client = std::ranges::find_if(clientsData, [&jsonAddr](auto &c) {
+      return c["address"].asString() == jsonAddr;
+    });
+    if (client != clientsData.end() && !client->empty()) {
+      auto windowWorkspace = std::ranges::find_if(
+          m_workspaces, [&activeWindowAddress](auto &workspace) {
+            return workspace->containsWindow(activeWindowAddress);
+          });
+      if (windowWorkspace != m_workspaces.end()) {
+        (*windowWorkspace)->insertWindow({*client});
+      }
+    }
+  }
 }
 
 void Workspaces::onConfigReloaded() {
@@ -775,6 +793,18 @@ auto Workspaces::populateWorkspaceTaskbarConfig(const Json::Value &config) -> vo
       }
     }
   }
+
+  if (workspaceTaskbar["title-map"].isObject()) {
+    for (auto const &key : workspaceTaskbar["title-map"].getMemberNames()) {
+      try {
+        std::string desktopId = workspaceTaskbar["title-map"][key].asString();
+        m_taskbarTitleMap.emplace_back(
+            std::regex(key, std::regex_constants::icase), desktopId);
+      } catch (const std::regex_error &e) {
+        spdlog::error("Invalid title-map regex {}: {}", key, e.what());
+      }
+    }
+  }
 }
 
 void Workspaces::registerOrphanWindow(WindowCreationPayload create_window_payload) {
@@ -797,16 +827,16 @@ auto Workspaces::registerIpc() -> void {
   m_ipc.registerForIPC("urgent", this);
   m_ipc.registerForIPC("configreloaded", this);
 
-  if (windowRewriteConfigUsesTitle() || m_taskbarWithTitle) {
+  if (windowRewriteConfigUsesTitle() || m_taskbarWithTitle || !m_taskbarTitleMap.empty()) {
     spdlog::info(
         "Registering for Hyprland's 'windowtitlev2' events because a user-defined window "
         "rewrite rule uses the 'title' field.");
     m_ipc.registerForIPC("windowtitlev2", this);
   }
-  if (m_updateActiveWindow) {
+  if (m_updateActiveWindow || !m_taskbarTitleMap.empty()) {
     spdlog::info(
-        "Registering for Hyprland's 'activewindowv2' events because 'update-active-window' is set "
-        "to true.");
+        "Registering for Hyprland's 'activewindowv2' events because 'update-active-window' or "
+        "'title-map' is configured.");
     m_ipc.registerForIPC("activewindowv2", this);
   }
 }
